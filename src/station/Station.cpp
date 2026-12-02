@@ -51,7 +51,7 @@ Vec3 Station::getExitGatePosition() const {
 }
 
 Vec3 Station::getStreetSpawnPosition() const {
-    return {-17.4f, Config::GROUND_Y, data_.z - 28.5f};
+    return {-15.4f, Config::GROUND_Y, data_.z - 27.2f};
 }
 
 Vec3 Station::getSouthPlatformPosition() const {
@@ -75,51 +75,39 @@ bool Station::sampleFloorY(float x, float z, float currentY, float& outY) const 
     const float lz = z - data_.z;
     if (std::fabs(lz) > Config::PLATFORM_HALF_LEN + 4.0f) return false;
 
-    float bestY = Config::GROUND_Y;
-    float bestDiff = std::fabs(currentY - Config::GROUND_Y);
-    bool found = false;
+    const float ax = std::fabs(x);
 
-    auto consider = [&](float y, float maxReach) {
-        const float d = std::fabs(currentY - y);
-        if (d <= maxReach && (!found || d < bestDiff)) {
-            bestY = y;
-            bestDiff = d;
-            found = true;
-        }
-    };
-
-    // Street level everywhere outside buildings
-    consider(Config::GROUND_Y, 2.5f);
-
-    // Street <-> Concourse escalators/stairs (West & East: |x| in [11.0, 17.2], lz in [-24.0, -8.0])
-    if (std::fabs(x) >= 11.0f && std::fabs(x) <= 17.2f && lz >= -24.5f && lz <= -7.5f) {
+    // 1. Street <-> Concourse Escalator/Stairs (West & East sidewalk bay: |x| in [13.2, 17.8], lz in [-24.6, -7.4])
+    if (ax >= 13.2f && ax <= 17.8f && lz >= -24.6f && lz <= -7.4f && currentY < Config::CONCOURSE_Y + 2.0f) {
         const float t = MathUtils::clamp((lz - (-24.0f)) / 16.0f, 0.0f, 1.0f);
-        const float rampY = MathUtils::lerp(Config::GROUND_Y, Config::CONCOURSE_Y, t);
-        consider(rampY, 2.6f);
-    }
-
-    // Concourse floor (Y = 5.5)
-    if (std::fabs(x) <= Config::CONCOURSE_HALF_X && std::fabs(lz) <= Config::CONCOURSE_HALF_Z) {
-        consider(Config::CONCOURSE_Y, 2.3f);
-    }
-
-    // Concourse <-> Platform escalators/stairs (West & East: |x| in [5.0, 9.2], lz in [4.0, 20.0])
-    if (std::fabs(x) >= 5.0f && std::fabs(x) <= 9.2f && lz >= 3.5f && lz <= 20.5f) {
-        const float t = MathUtils::clamp((lz - 4.0f) / 16.0f, 0.0f, 1.0f);
-        const float rampY = MathUtils::lerp(Config::CONCOURSE_Y, Config::PLATFORM_Y, t);
-        consider(rampY, 2.8f);
-    }
-
-    // Elevated Side Platforms (Y = 12.25)
-    if (std::fabs(x) >= Config::PLATFORM_INNER_X - 0.1f &&
-        std::fabs(x) <= Config::PLATFORM_OUTER_X &&
-        std::fabs(lz) <= Config::PLATFORM_HALF_LEN) {
-        consider(Config::PLATFORM_Y, 2.5f);
-    }
-
-    if (found) {
-        outY = bestY;
+        outY = MathUtils::lerp(Config::GROUND_Y, Config::CONCOURSE_Y, t);
         return true;
     }
-    return false;
+
+    // 2. Concourse <-> Platform Escalator/Stairs (Paid zone: |x| in [5.0, 9.2], lz in [3.4, 20.6])
+    // Takes strict priority over CONCOURSE_Y / PLATFORM_Y when at or above concourse level!
+    if (ax >= 5.0f && ax <= 9.2f && lz >= 3.4f && lz <= 20.6f && currentY >= Config::CONCOURSE_Y - 1.5f) {
+        const float t = MathUtils::clamp((lz - 4.0f) / 16.0f, 0.0f, 1.0f);
+        outY = MathUtils::lerp(Config::CONCOURSE_Y, Config::PLATFORM_Y, t);
+        return true;
+    }
+
+    // 3. Elevated Side Platforms (Y = 12.25)
+    if (currentY >= Config::PLATFORM_Y - 2.2f &&
+        ax >= Config::PLATFORM_INNER_X - 0.1f && ax <= Config::PLATFORM_OUTER_X &&
+        std::fabs(lz) <= Config::PLATFORM_HALF_LEN) {
+        outY = Config::PLATFORM_Y;
+        return true;
+    }
+
+    // 4. Concourse Floor (Y = 5.5)
+    if (currentY >= Config::CONCOURSE_Y - 1.8f && currentY < Config::PLATFORM_Y - 1.8f &&
+        ax <= Config::CONCOURSE_HALF_X && std::fabs(lz) <= Config::CONCOURSE_HALF_Z) {
+        outY = Config::CONCOURSE_Y;
+        return true;
+    }
+
+    // 5. Dhaka Street / Sidewalk Level (Y = 0.0)
+    outY = Config::GROUND_Y;
+    return true;
 }

@@ -42,7 +42,7 @@ constexpr float PLATFORM_INNER_X = 3.85f;    // PSD line at +/- 3.85
 constexpr float PLATFORM_OUTER_X = 9.35f;
 constexpr float PLATFORM_HALF_LEN = 50.0f;   // 100 m long platforms (fits 6-car 90 m train)
 
-constexpr float CONCOURSE_HALF_X = 13.5f;
+constexpr float CONCOURSE_HALF_X = 17.2f;
 constexpr float CONCOURSE_HALF_Z = 27.0f;
 constexpr float AFC_LINE_Z_OFFSET = -2.0f;   // Unpaid: < -2, Paid: > -2
 

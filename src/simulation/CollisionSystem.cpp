@@ -22,29 +22,25 @@ Vec3 CollisionSystem::resolveHorizontal(const Vec3& oldPos, const Vec3& newPos,
         }
     }
 
-    // 1. Street Level (Y < 2.2) — keep inside sidewalks/road corridor, outside buildings
-    if (oldPos.y < 2.2f) {
+    // 1. Street Level (Y < 0.8) — keep inside sidewalks/road corridor, outside buildings
+    if (oldPos.y < 0.8f) {
         p.x = MathUtils::clamp(p.x, -Config::SIDEWALK_OUTER_X + 0.5f, Config::SIDEWALK_OUTER_X - 0.5f);
         return p;
     }
 
-    // 2. Street <-> Concourse Escalator Ramp (2.2 <= Y < 5.0)
-    if (oldPos.y < Config::CONCOURSE_Y - 0.45f) {
-        if (oldPos.x < 0.0f) p.x = MathUtils::clamp(p.x, -16.2f, -12.0f);
-        else                 p.x = MathUtils::clamp(p.x,  12.0f,  16.2f);
+    // 2. Street <-> Concourse Escalator Ramp (0.8 <= Y < 5.0)
+    if (oldPos.y < Config::CONCOURSE_Y - 0.5f) {
+        if (oldPos.x < 0.0f) p.x = MathUtils::clamp(p.x, -16.8f, -13.9f);
+        else                 p.x = MathUtils::clamp(p.x,  13.9f,  16.8f);
         return p;
     }
 
-    // 3. Concourse Level (5.0 <= Y < 8.5)
-    if (oldPos.y < Config::CONCOURSE_Y + 3.0f && nearSt) {
+    // 3. Concourse Level (5.0 <= Y < 7.5)
+    if (oldPos.y < Config::CONCOURSE_Y + 2.0f && nearSt) {
         const float lzOld = oldPos.z - nearSt->getZ();
         const float lzNew = p.z - nearSt->getZ();
 
-        // Allow stepping cleanly back onto the street escalator opening (lz in [-24, -8], |x| > 11)
-        const bool inStreetEscMouth = (lzNew >= -24.0f && lzNew <= -8.0f && std::fabs(p.x) >= 11.2f);
-        if (!inStreetEscMouth) {
-            p.x = MathUtils::clamp(p.x, -Config::CONCOURSE_HALF_X + 0.55f, Config::CONCOURSE_HALF_X - 0.55f);
-        }
+        p.x = MathUtils::clamp(p.x, -Config::CONCOURSE_HALF_X + 0.55f, Config::CONCOURSE_HALF_X - 0.55f);
         p.z = MathUtils::clamp(p.z, nearSt->getZ() - Config::CONCOURSE_HALF_Z + 0.55f,
                                nearSt->getZ() + Config::CONCOURSE_HALF_Z - 0.55f);
 
@@ -68,10 +64,10 @@ Vec3 CollisionSystem::resolveHorizontal(const Vec3& oldPos, const Vec3& newPos,
         return p;
     }
 
-    // 4. Concourse <-> Platform Escalator Ramp (8.5 <= Y < 11.6)
+    // 4. Concourse <-> Platform Escalator Ramp (7.5 <= Y < 11.6)
     if (oldPos.y < Config::PLATFORM_Y - 0.6f) {
-        if (oldPos.x < 0.0f) p.x = MathUtils::clamp(p.x, -8.8f, -5.4f);
-        else                 p.x = MathUtils::clamp(p.x,  5.4f,  8.8f);
+        if (oldPos.x < 0.0f) p.x = MathUtils::clamp(p.x, -8.5f, -5.6f);
+        else                 p.x = MathUtils::clamp(p.x,  5.6f,  8.5f);
         return p;
     }
 

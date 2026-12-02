@@ -46,11 +46,11 @@ void PlayerController::initialize(const Vec3& startPos) {
     bulbul.heightScale = 1.00f;
 
     avatars_[0].initialize(tushar, startPos);
-    avatars_[1].initialize(afia, startPos + Vec3(-0.9f, 0.0f, -1.2f));
-    avatars_[2].initialize(bulbul, startPos + Vec3(0.9f, 0.0f, -1.5f));
+    avatars_[1].initialize(afia, startPos + Vec3(-0.75f, 0.0f, -1.2f));
+    avatars_[2].initialize(bulbul, startPos + Vec3(0.75f, 0.0f, -1.5f));
     activeIndex_ = 0;
-    yaw_ = 28.0f;
-    pitch_ = -6.0f;
+    yaw_ = 0.0f; // facing straight up the street escalator into the station!
+    pitch_ = -5.0f;
     velY_ = 0.0f;
     grounded_ = true;
     boardedTrainSlot_ = -1;
@@ -178,6 +178,19 @@ void PlayerController::update(float dt, float moveFwd, float moveRight, bool spr
     // Case 2: Walking on Street, Escalators, Concourse, or Platform
     Vec3 pos = av.getPosition();
     Vec3 nextPos = pos + wish * (spd * dt);
+
+    // Gentle automatic upward escalator glide when standing on an escalator belt and not walking backward
+    for (const auto& st : stations) {
+        if (!st.isInsideStationRange(pos.z)) continue;
+        const float lz = pos.z - st.getZ();
+        const float ax = std::fabs(pos.x);
+        const bool onStreetEsc = (ax >= 13.6f && ax <= 17.4f && lz >= -23.8f && lz <= -8.2f && pos.y < Config::CONCOURSE_Y - 0.1f);
+        const bool onPlatEsc   = (ax >= 5.4f && ax <= 8.8f && lz >= 4.2f && lz <= 19.8f && pos.y >= Config::CONCOURSE_Y - 0.5f && pos.y < Config::PLATFORM_Y - 0.1f);
+        if ((onStreetEsc || onPlatEsc) && wish.z >= -0.05f) {
+            nextPos.z += 2.2f * dt; // real moving escalator carries Tushar, Afia & Bulbul up smoothly!
+        }
+        break;
+    }
 
     // Check seamless walk-in boarding through an open train doorway from the platform!
     if (pos.y > Config::PLATFORM_Y - 1.0f) {

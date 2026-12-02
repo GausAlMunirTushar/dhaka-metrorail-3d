@@ -40,8 +40,8 @@ struct FareConfigData {
 };
 
 struct LoadedMetroData {
-    int defaultStartIndex = 5; // Mirpur 10
-    int defaultDestIndex = 10; // Farmgate
+    int defaultStartIndex = 0;  // Uttara North
+    int defaultDestIndex = 15;  // Motijheel
     std::vector<StationData> stations;
     RouteConfigData route;
     FareConfigData fare;

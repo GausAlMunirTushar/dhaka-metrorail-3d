@@ -23,7 +23,7 @@ void CityWorld::initialize(const std::vector<StationData>& stations) {
     // Spawn DENSE, lively real-life Dhaka street traffic across all 6 sub-lanes (480 vehicles!)
     // Outer lanes: Rickshaws, Green CNGs, Motorcycles; Middle/Inner lanes: BRTC Double-Deckers, City Buses, Cars, SUVs
     vehicles_.clear();
-    const float laneX[6] = {-14.5f, -11.2f, -7.4f, 7.4f, 11.2f, 14.5f};
+    const float laneX[6] = {-12.1f, -9.3f, -6.4f, 6.4f, 9.3f, 12.1f};
     const float laneDir[6] = {1.0f, 1.0f, 1.0f, -1.0f, -1.0f, -1.0f};
     const int totalVehicles = 480;
     vehicles_.reserve(static_cast<size_t>(totalVehicles));

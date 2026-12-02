@@ -110,11 +110,11 @@ void GameManager::selectDestination(int stationIdx) {
 void GameManager::teleportToStation(int stationIdx) {
     if (stationIdx < 0 || stationIdx >= route_.getOperationalCount()) return;
     const Vec3 spawn = stations_[static_cast<size_t>(stationIdx)].getStreetSpawnPosition();
-    player_.teleportTo(spawn, 28.0f);
+    player_.teleportTo(spawn, 0.0f);
     companions_.reset(spawn);
     originStationIdx_ = stationIdx;
     if (destStationIdx_ == originStationIdx_) {
-        destStationIdx_ = (originStationIdx_ + 3) % route_.getOperationalCount();
+        destStationIdx_ = (originStationIdx_ == route_.getOperationalCount() - 1) ? 0 : (route_.getOperationalCount() - 1);
     }
     southCtrl_.reset(stationIdx, 160.0f);
     northCtrl_.reset(stationIdx, 195.0f);
@@ -122,7 +122,9 @@ void GameManager::teleportToStation(int stationIdx) {
     activeBanner_ = "STATION " + std::to_string(st.id) + "/16: " + st.name + " (" + st.code + ")  -  " + st.landmark;
     bannerTimer_ = 6.5f;
     soundEvents_.stationArrivalChime = true;
-    soundEvents_.announcementText = "Welcome to " + st.name + " metro station. " + st.landmark + ".";
+    soundEvents_.announcementText =
+        "<rate absspeed='-1'>Shaa-gotom. Apni ekhon " + st.name + " metro station-ey achhen."
+        "<silence msec='380'/>Welcome to " + st.name + " metro station.</rate>";
     postMessage("Viewing Station " + std::to_string(st.id) + "/16: " + st.name + " (" + st.landmark + ")");
 }
 
@@ -138,12 +140,15 @@ void GameManager::triggerLiveAnnouncement() {
     const TrainController& ctrl = getFocusTrainController();
     const std::string bound = (tr.getDirection() == TravelDirection::SOUTHBOUND) ? "Motijheel" : "Uttara North";
     const std::string nextSt = ctrl.getNextStationName();
-    const std::string msg = "This train is bound for " + bound + ". Next station, " + nextSt + ".";
-    activeBanner_ = "PA: " + msg;
-    bannerTimer_ = 7.0f;
+    const std::string banglaDisplay = "Ei train-ti " + bound + " jabe, Poroborti: " + nextSt;
+    const std::string engDisplay = "This train is bound for " + bound + ". Next station, " + nextSt + ".";
+    activeBanner_ = "PA (BN+EN): " + banglaDisplay + " | " + engDisplay;
+    bannerTimer_ = 8.5f;
     soundEvents_.stationArrivalChime = true;
-    soundEvents_.announcementText = msg;
-    postMessage("PA Announcement: " + msg);
+    soundEvents_.announcementText =
+        "<rate absspeed='-1'>Ei train-tee " + bound + " obhi-mookhey jaa-bey. Porobortee station, " + nextSt + "."
+        "<silence msec='450'/>" + engDisplay + "</rate>";
+    postMessage("PA [Bangla -> English]: " + banglaDisplay + " | " + engDisplay);
 }
 
 std::string GameManager::getLiveLedTickerText() const {
@@ -210,10 +215,11 @@ void GameManager::update(float dt, float moveFwd, float moveRight, bool sprint, 
     if (sDoor || nDoor) {
         soundEvents_.doorChime = true;
         if ((focusSouth && sDoor) || (!focusSouth && nDoor)) {
-            const std::string msg = "Doors are closing. Please stand clear of the doors.";
-            activeBanner_ = "PA: " + msg;
-            bannerTimer_ = 4.5f;
-            soundEvents_.announcementText = msg;
+            activeBanner_ = "PA: Dorja bondho hochhe | Doors are closing. Please stand clear.";
+            bannerTimer_ = 5.5f;
+            soundEvents_.announcementText =
+                "<rate absspeed='-1'>Dorja bondho hochhey. Doya korey dorja thekey doorey daraan."
+                "<silence msec='380'/>Doors are closing. Please stand clear of the doors.</rate>";
         }
     }
     if (sArr || nArr) {
@@ -221,11 +227,15 @@ void GameManager::update(float dt, float moveFwd, float moveRight, bool sprint, 
         const bool isFocus = (focusSouth && sArr) || (!focusSouth && nArr);
         const TrainController& ctrl = (focusSouth && sArr) ? southCtrl_ : northCtrl_;
         const std::string stName = route_.getStation(ctrl.getCurrentStationIndex()).name;
+        const std::string sideBn = (focusSouth && sArr) ? "Baam" : "Daan";
+        const std::string sideEn = (focusSouth && sArr) ? "left" : "right";
         if (isFocus) {
-            const std::string msg = "We are now arriving at " + stName + ". Please mind the gap. Doors will open on the left.";
-            activeBanner_ = "PA: " + msg;
-            bannerTimer_ = 6.5f;
-            soundEvents_.announcementText = msg;
+            activeBanner_ = "PA: " + stName + " station | Now arriving at " + stName + ". Doors open on the " + sideEn + ".";
+            bannerTimer_ = 8.0f;
+            soundEvents_.announcementText =
+                "<rate absspeed='-1'>Amra ekhon " + stName + " station-ey pouchhey gechhee. " +
+                sideBn + " diker dorja khulbey.<silence msec='420'/>"
+                "We are now arriving at " + stName + ". Please mind the gap. Doors will open on the " + sideEn + ".</rate>";
         }
         if (player_.isOnTrain()) {
             if (ctrl.getCurrentStationIndex() == destStationIdx_) {
@@ -240,11 +250,13 @@ void GameManager::update(float dt, float moveFwd, float moveRight, bool sprint, 
         if (isFocus) {
             const TrainController& ctrl = (focusSouth && sDep) ? southCtrl_ : northCtrl_;
             const std::string bound = (focusSouth && sDep) ? "Motijheel" : "Uttara North";
-            const std::string msg = "This train is bound for " + bound + ". Next station, " + ctrl.getNextStationName() + ".";
-            activeBanner_ = "PA: " + msg;
-            bannerTimer_ = 7.0f;
-            soundEvents_.announcementText = msg;
-            postMessage("PA: " + msg);
+            const std::string nextSt = ctrl.getNextStationName();
+            activeBanner_ = "PA: Ei train-ti " + bound + " jabe, Poroborti: " + nextSt + " | Next: " + nextSt;
+            bannerTimer_ = 8.5f;
+            soundEvents_.announcementText =
+                "<rate absspeed='-1'>Ei train-tee " + bound + " obhi-mookhey jaa-bey. Porobortee station, " + nextSt + "."
+                "<silence msec='450'/>This train is bound for " + bound + ". Next station, " + nextSt + ".</rate>";
+            postMessage("PA [Bangla -> English]: Bound for " + bound + ", Next station: " + nextSt);
         }
     }
 

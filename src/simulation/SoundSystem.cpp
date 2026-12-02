@@ -234,7 +234,26 @@ struct SoundSystem::Impl {
             CoUninitialize();
             return;
         }
-        voice->SetRate(0); // natural clear Dhaka Metro PA cadence
+
+        // Explicitly select a Windows Female voice (e.g. Microsoft Zira Desktop) just like real Dhaka Metro PA!
+        ISpObjectTokenCategory* cat = nullptr;
+        if (SUCCEEDED(CoCreateInstance(CLSID_SpObjectTokenCategory, nullptr, CLSCTX_ALL,
+                                       IID_ISpObjectTokenCategory, reinterpret_cast<void**>(&cat))) && cat) {
+            if (SUCCEEDED(cat->SetId(SPCAT_VOICES, FALSE))) {
+                IEnumSpObjectTokens* en = nullptr;
+                if (SUCCEEDED(cat->EnumTokens(L"Gender=Female", nullptr, &en)) && en) {
+                    ISpObjectToken* tok = nullptr;
+                    ULONG fetched = 0;
+                    if (SUCCEEDED(en->Next(1, &tok, &fetched)) && fetched == 1 && tok) {
+                        voice->SetVoice(tok);
+                        tok->Release();
+                    }
+                    en->Release();
+                }
+            }
+            cat->Release();
+        }
+        voice->SetRate(-1); // calm, clear female Dhaka Metro Rail PA cadence
 
         while (ttsRunning.load(std::memory_order_relaxed)) {
             std::string phrase;
@@ -248,13 +267,12 @@ struct SoundSystem::Impl {
                 pendingAnnouncement.clear();
             }
             if (!phrase.empty()) {
-                // Convert UTF-8/ASCII string to wide string for SAPI5
                 const int wlen = MultiByteToWideChar(CP_UTF8, 0, phrase.c_str(), -1, nullptr, 0);
                 if (wlen > 0) {
                     std::wstring wtext(static_cast<size_t>(wlen), L'\0');
                     MultiByteToWideChar(CP_UTF8, 0, phrase.c_str(), -1, &wtext[0], wlen);
                     voice->SetVolume(static_cast<USHORT>(MathUtils::clamp(ttsVolume.load(), 0, 100)));
-                    voice->Speak(wtext.c_str(), SPF_ASYNC | SPF_PURGEBEFORESPEAK, nullptr);
+                    voice->Speak(wtext.c_str(), SPF_ASYNC | SPF_PURGEBEFORESPEAK | SPF_IS_XML, nullptr);
                 }
             }
         }

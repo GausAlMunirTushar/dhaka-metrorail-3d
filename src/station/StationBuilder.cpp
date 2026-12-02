@@ -108,11 +108,15 @@ void StationBuilder::buildExteriorList() {
         Renderer::drawBoxAt(side * Config::CONCOURSE_HALF_X, concY + 0.65f, 10.0f, 0.25f, 1.3f, 34.0f);
     }
 
-    // 5. Street-Level Station Entry Portal Canopies (West & East sidewalks)
+    // 5. Street-Level Station Entry Portal Canopies (West & East sidewalk bay at +/-15.4)
     for (float side : {-1.0f, 1.0f}) {
+        // Raised concrete pedestrian entry apron beneath the escalator (keeps road traffic clear)
+        Renderer::setMaterial(Color(0.62f, 0.64f, 0.62f, 1.0f), 0.1f, 12.0f);
+        Renderer::drawBoxAt(side * 16.2f, 0.11f, -18.0f, 5.2f, 0.22f, 22.0f);
+
         // Inclined structural escalator truss from street (z=-24, y=0) to concourse (z=-8, y=5.5)
         glPushMatrix();
-        glTranslatef(side * 14.2f, concY * 0.5f - 0.25f, -16.0f);
+        glTranslatef(side * 15.4f, concY * 0.5f - 0.25f, -16.0f);
         glRotatef(-18.97f, 1.0f, 0.0f, 0.0f);
         Renderer::setMaterial(Color(0.72f, 0.76f, 0.78f, 1.0f), 0.3f, 24.0f);
         Renderer::drawBox(3.4f, 0.55f, 17.2f);
@@ -124,15 +128,15 @@ void StationBuilder::buildExteriorList() {
 
         // Street-level covered entry arch
         Renderer::setMaterial(Color(0.92f, 0.93f, 0.93f, 1.0f), 0.25f, 24.0f);
-        Renderer::drawBoxAt(side * 14.2f, 3.8f, -24.0f, 4.6f, 0.38f, 3.8f);
-        Renderer::drawBoxAt(side * 12.1f, 1.9f, -24.0f, 0.32f, 3.8f, 0.32f);
-        Renderer::drawBoxAt(side * 16.3f, 1.9f, -24.0f, 0.32f, 3.8f, 0.32f);
+        Renderer::drawBoxAt(side * 15.4f, 3.8f, -24.0f, 4.6f, 0.38f, 3.8f);
+        Renderer::drawBoxAt(side * 13.3f, 1.9f, -24.0f, 0.32f, 3.8f, 0.32f);
+        Renderer::drawBoxAt(side * 17.5f, 1.9f, -24.0f, 0.32f, 3.8f, 0.32f);
         // Iconic MRT Line-6 green entrance fascia band
         Renderer::setMaterial(Color(0.06f, 0.56f, 0.34f, 1.0f), 0.25f, 24.0f);
-        Renderer::drawBoxAt(side * 14.2f, 3.55f, -25.85f, 4.6f, 0.52f, 0.16f);
+        Renderer::drawBoxAt(side * 15.4f, 3.55f, -25.85f, 4.6f, 0.52f, 0.16f);
         // Bangladesh red circle emblem on entrance pylon
         Renderer::setMaterial(Color(0.84f, 0.14f, 0.16f, 1.0f), 0.3f, 28.0f);
-        Renderer::drawBoxAt(side * 12.6f, 3.55f, -25.95f, 0.42f, 0.42f, 0.08f);
+        Renderer::drawBoxAt(side * 13.8f, 3.55f, -25.95f, 0.42f, 0.42f, 0.08f);
     }
 
     glEndList();
@@ -184,8 +188,8 @@ void StationBuilder::buildInteriorList() {
 
     // 5. AFC Gate Glass Partition Line (across Z = -2.0, leaving Entry [-3.8..-1.4] & Exit [1.4..3.8] lanes)
     Renderer::setMaterial(Color(0.68f, 0.72f, 0.75f, 1.0f), 0.45f, 36.0f);
-    Renderer::drawBoxAt(-8.6f, concY + 0.65f, Config::AFC_LINE_Z_OFFSET, 9.4f, 1.3f, 0.16f);
-    Renderer::drawBoxAt( 8.6f, concY + 0.65f, Config::AFC_LINE_Z_OFFSET, 9.4f, 1.3f, 0.16f);
+    Renderer::drawBoxAt(-9.8f, concY + 0.65f, Config::AFC_LINE_Z_OFFSET, 12.2f, 1.3f, 0.16f);
+    Renderer::drawBoxAt( 9.8f, concY + 0.65f, Config::AFC_LINE_Z_OFFSET, 12.2f, 1.3f, 0.16f);
     Renderer::drawBoxAt( 0.0f, concY + 0.65f, Config::AFC_LINE_Z_OFFSET, 2.6f, 1.3f, 0.16f);
 
     // AFC Gate Stainless Housings (Entry at X = -2.6, Exit at X = +2.6)
@@ -256,8 +260,8 @@ void StationBuilder::renderDynamicElements(const Station& station, float nightFa
 
     // 1. Animated escalator steps (street->concourse & concourse->platform)
     const float escPhase = std::fmod(FrameState::get().simTime * 0.85f, 1.0f);
-    renderEscalatorSteps(-14.2f, -24.0f, Config::GROUND_Y, -8.0f, concY, 2.7f, escPhase);
-    renderEscalatorSteps( 14.2f, -24.0f, Config::GROUND_Y, -8.0f, concY, 2.7f, escPhase);
+    renderEscalatorSteps(-15.4f, -24.0f, Config::GROUND_Y, -8.0f, concY, 2.7f, escPhase);
+    renderEscalatorSteps( 15.4f, -24.0f, Config::GROUND_Y, -8.0f, concY, 2.7f, escPhase);
     renderEscalatorSteps(-7.1f, 4.0f, concY, 20.0f, platY, 2.7f, escPhase);
     renderEscalatorSteps( 7.1f, 4.0f, concY, 20.0f, platY, 2.7f, escPhase);
 

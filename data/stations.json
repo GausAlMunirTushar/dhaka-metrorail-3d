@@ -1,8 +1,8 @@
 {
   "line": "MRT Line-6",
   "operator_reference": "DMTCL (Educational Visual Recreation)",
-  "default_start_index": 5,
-  "default_dest_index": 10,
+  "default_start_index": 0,
+  "default_dest_index": 15,
   "stations": [
     { "id": 1,  "code": "UTN", "name": "Uttara North",           "district": "UTTARA",      "z": 0.0,    "operational": true,  "r": 0.10, "g": 0.56, "b": 0.34, "landmark": "Diabari Lake & Depot Avenue" },
     { "id": 2,  "code": "UTC", "name": "Uttara Center",          "district": "UTTARA",      "z": 280.0,  "operational": true,  "r": 0.12, "g": 0.58, "b": 0.38, "landmark": "Uttara New Sector Blocks" },
