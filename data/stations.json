@@ -1,0 +1,25 @@
+{
+  "line": "MRT Line-6",
+  "operator_reference": "DMTCL (Educational Visual Recreation)",
+  "default_start_index": 5,
+  "default_dest_index": 10,
+  "stations": [
+    { "id": 1,  "code": "UTN", "name": "Uttara North",           "district": "UTTARA",      "z": 0.0,    "operational": true,  "r": 0.10, "g": 0.56, "b": 0.34, "landmark": "Diabari Lake & Depot Avenue" },
+    { "id": 2,  "code": "UTC", "name": "Uttara Center",          "district": "UTTARA",      "z": 280.0,  "operational": true,  "r": 0.12, "g": 0.58, "b": 0.38, "landmark": "Uttara New Sector Blocks" },
+    { "id": 3,  "code": "UTS", "name": "Uttara South",           "district": "UTTARA",      "z": 560.0,  "operational": true,  "r": 0.14, "g": 0.55, "b": 0.42, "landmark": "Uttara South Avenue" },
+    { "id": 4,  "code": "PLB", "name": "Pallabi",                "district": "MIRPUR",      "z": 840.0,  "operational": true,  "r": 0.08, "g": 0.52, "b": 0.46, "landmark": "Pallabi Residential Corridor" },
+    { "id": 5,  "code": "M11", "name": "Mirpur 11",              "district": "MIRPUR",      "z": 1120.0, "operational": true,  "r": 0.08, "g": 0.50, "b": 0.48, "landmark": "Mirpur 11 Bazaar & Shops" },
+    { "id": 6,  "code": "M10", "name": "Mirpur 10",              "district": "MIRPUR_HUB",  "z": 1400.0, "operational": true,  "r": 0.06, "g": 0.56, "b": 0.38, "landmark": "Mirpur 10 Roundabout & Commercial Hub" },
+    { "id": 7,  "code": "KZP", "name": "Kazipara",               "district": "MIRPUR",      "z": 1680.0, "operational": true,  "r": 0.10, "g": 0.50, "b": 0.42, "landmark": "Begum Rokeya Sarani Commercial Row" },
+    { "id": 8,  "code": "SWP", "name": "Shewrapara",             "district": "MIRPUR",      "z": 1960.0, "operational": true,  "r": 0.12, "g": 0.48, "b": 0.44, "landmark": "Shewrapara Dense Apartments" },
+    { "id": 9,  "code": "AGR", "name": "Agargaon",               "district": "CIVIC",       "z": 2240.0, "operational": true,  "r": 0.10, "g": 0.46, "b": 0.54, "landmark": "Agargaon Civic & Institutional District" },
+    { "id": 10, "code": "BJS", "name": "Bijoy Sarani",           "district": "CIVIC",       "z": 2520.0, "operational": true,  "r": 0.14, "g": 0.48, "b": 0.52, "landmark": "Bijoy Sarani Monumental Green Plaza" },
+    { "id": 11, "code": "FMG", "name": "Farmgate",               "district": "FARMGATE",    "z": 2800.0, "operational": true,  "r": 0.78, "g": 0.22, "b": 0.20, "landmark": "Farmgate Bustling Transit Hub & Park" },
+    { "id": 12, "code": "KWB", "name": "Karwan Bazar",           "district": "COMMERCIAL",  "z": 3080.0, "operational": true,  "r": 0.16, "g": 0.44, "b": 0.58, "landmark": "Karwan Bazar Office & Media Towers" },
+    { "id": 13, "code": "SHB", "name": "Shahbag",                "district": "CULTURAL",    "z": 3360.0, "operational": true,  "r": 0.18, "g": 0.54, "b": 0.30, "landmark": "Shahbag Cultural Square & Ramna Greenery" },
+    { "id": 14, "code": "DHK", "name": "Dhaka University",       "district": "CULTURAL",    "z": 3640.0, "operational": true,  "r": 0.64, "g": 0.20, "b": 0.18, "landmark": "Dhaka University Heritage Campus & TSC" },
+    { "id": 15, "code": "SEC", "name": "Bangladesh Secretariat", "district": "GOVERNMENT",  "z": 3920.0, "operational": true,  "r": 0.16, "g": 0.42, "b": 0.46, "landmark": "Secretariat Complex & Topkhana Avenue" },
+    { "id": 16, "code": "MTJ", "name": "Motijheel",              "district": "BUSINESS",    "z": 4200.0, "operational": true,  "r": 0.08, "g": 0.48, "b": 0.36, "landmark": "Motijheel Financial District & Shapla Square" },
+    { "id": 17, "code": "KMP", "name": "Kamalapur",              "district": "EXTENSION",   "z": 4480.0, "operational": false, "r": 0.55, "g": 0.45, "b": 0.15, "landmark": "Future Extension (Not Operational)" }
+  ]
+}

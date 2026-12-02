@@ -1,0 +1,15 @@
+{
+  "corridor_name": "Dhaka MRT Line-6 Elevated Viaduct",
+  "station_spacing_m": 280.0,
+  "viaduct_deck_y": 11.5,
+  "platform_floor_y": 12.25,
+  "concourse_floor_y": 5.5,
+  "southbound_track_x": -2.15,
+  "northbound_track_x": 2.15,
+  "cruise_speed_mps": 24.0,
+  "station_approach_speed_mps": 11.0,
+  "acceleration_mps2": 1.8,
+  "braking_mps2": 2.2,
+  "dwell_seconds": 9.0,
+  "door_cycle_seconds": 1.6
+}
