@@ -122,6 +122,11 @@ void GameManager::teleportToStation(int stationIdx) {
     activeBanner_ = "STATION " + std::to_string(st.id) + "/16: " + st.name + " (" + st.code + ")  -  " + st.landmark;
     bannerTimer_ = 6.5f;
     soundEvents_.stationArrivalChime = true;
+    {
+        char kbuf[32];
+        std::snprintf(kbuf, sizeof(kbuf), "arrive_%02d", st.id);
+        soundEvents_.announcementKey = kbuf;
+    }
     soundEvents_.announcementText =
         "<rate absspeed='-1'>Shaa-gotom. Apni ekhon " + st.name + " metro station-ey achhen."
         "<silence msec='380'/>Welcome to " + st.name + " metro station.</rate>";
@@ -145,6 +150,13 @@ void GameManager::triggerLiveAnnouncement() {
     activeBanner_ = "PA (BN+EN): " + banglaDisplay + " | " + engDisplay;
     bannerTimer_ = 8.5f;
     soundEvents_.stationArrivalChime = true;
+    {
+        char kbuf[32];
+        const int targetId = route_.getStation(ctrl.getTargetStationIndex()).id;
+        std::snprintf(kbuf, sizeof(kbuf), "next_%s_%02d",
+                      tr.getDirection() == TravelDirection::SOUTHBOUND ? "south" : "north", targetId);
+        soundEvents_.announcementKey = kbuf;
+    }
     soundEvents_.announcementText =
         "<rate absspeed='-1'>Ei train-tee " + bound + " obhi-mookhey jaa-bey. Porobortee station, " + nextSt + "."
         "<silence msec='450'/>" + engDisplay + "</rate>";
@@ -217,6 +229,7 @@ void GameManager::update(float dt, float moveFwd, float moveRight, bool sprint, 
         if ((focusSouth && sDoor) || (!focusSouth && nDoor)) {
             activeBanner_ = "PA: Dorja bondho hochhe | Doors are closing. Please stand clear.";
             bannerTimer_ = 5.5f;
+            soundEvents_.announcementKey = "doors_closing";
             soundEvents_.announcementText =
                 "<rate absspeed='-1'>Dorja bondho hochhey. Doya korey dorja thekey doorey daraan."
                 "<silence msec='380'/>Doors are closing. Please stand clear of the doors.</rate>";
@@ -226,12 +239,16 @@ void GameManager::update(float dt, float moveFwd, float moveRight, bool sprint, 
         soundEvents_.stationArrivalChime = true;
         const bool isFocus = (focusSouth && sArr) || (!focusSouth && nArr);
         const TrainController& ctrl = (focusSouth && sArr) ? southCtrl_ : northCtrl_;
-        const std::string stName = route_.getStation(ctrl.getCurrentStationIndex()).name;
+        const StationData& stData = route_.getStation(ctrl.getCurrentStationIndex());
+        const std::string stName = stData.name;
         const std::string sideBn = (focusSouth && sArr) ? "Baam" : "Daan";
         const std::string sideEn = (focusSouth && sArr) ? "left" : "right";
         if (isFocus) {
             activeBanner_ = "PA: " + stName + " station | Now arriving at " + stName + ". Doors open on the " + sideEn + ".";
             bannerTimer_ = 8.0f;
+            char kbuf[32];
+            std::snprintf(kbuf, sizeof(kbuf), "arrive_%02d", stData.id);
+            soundEvents_.announcementKey = kbuf;
             soundEvents_.announcementText =
                 "<rate absspeed='-1'>Amra ekhon " + stName + " station-ey pouchhey gechhee. " +
                 sideBn + " diker dorja khulbey.<silence msec='420'/>"
@@ -249,10 +266,16 @@ void GameManager::update(float dt, float moveFwd, float moveRight, bool sprint, 
         const bool isFocus = (focusSouth && sDep) || (!focusSouth && nDep);
         if (isFocus) {
             const TrainController& ctrl = (focusSouth && sDep) ? southCtrl_ : northCtrl_;
-            const std::string bound = (focusSouth && sDep) ? "Motijheel" : "Uttara North";
-            const std::string nextSt = ctrl.getNextStationName();
+            const MetroTrain& ftr = (focusSouth && sDep) ? southTrain_ : northTrain_;
+            const bool headingSouth = (ftr.getDirection() == TravelDirection::SOUTHBOUND);
+            const std::string bound = headingSouth ? "Motijheel" : "Uttara North";
+            const StationData& nextData = route_.getStation(ctrl.getTargetStationIndex());
+            const std::string nextSt = nextData.name;
             activeBanner_ = "PA: Ei train-ti " + bound + " jabe, Poroborti: " + nextSt + " | Next: " + nextSt;
             bannerTimer_ = 8.5f;
+            char kbuf[32];
+            std::snprintf(kbuf, sizeof(kbuf), "next_%s_%02d", headingSouth ? "south" : "north", nextData.id);
+            soundEvents_.announcementKey = kbuf;
             soundEvents_.announcementText =
                 "<rate absspeed='-1'>Ei train-tee " + bound + " obhi-mookhey jaa-bey. Porobortee station, " + nextSt + "."
                 "<silence msec='450'/>This train is bound for " + bound + ". Next station, " + nextSt + ".</rate>";
@@ -597,10 +620,12 @@ void GameManager::render(const Vec3& cameraPos, float nightFactor, bool hideActi
     route_.render(cameraPos);
 
     for (const auto& st : stations_) {
-        const bool detailed = std::fabs(st.getZ() - cameraPos.z) <= Config::STATION_INTERIOR_RADIUS;
+        const float distZ = std::fabs(st.getZ() - cameraPos.z);
+        const bool detailed = distZ <= Config::STATION_INTERIOR_RADIUS;
+        const bool showInnerSigns = detailed && distZ <= 68.0f && cameraPos.y <= 20.0f;
         const std::string sEta = detailed ? southCtrl_.formatEtaForStation(st.getIndex()) : "";
         const std::string nEta = detailed ? northCtrl_.formatEtaForStation(st.getIndex()) : "";
-        st.render(stationBuilder_, detailed, nightFactor, sEta, nEta);
+        st.render(stationBuilder_, detailed, showInnerSigns, nightFactor, sEta, nEta);
     }
 
     southTrain_.render(cameraPos, nightFactor, southCtrl_.getNextStationName());

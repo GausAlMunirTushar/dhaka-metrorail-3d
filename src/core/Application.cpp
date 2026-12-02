@@ -99,6 +99,7 @@ void Application::parseArguments(int argc, char** argv) {
         else if (std::strcmp(a, "--mute") == 0) options_.mute = true;
         else if (std::strcmp(a, "--no-hud") == 0) options_.hideHud = true;
         else if (std::strcmp(a, "--log") == 0) options_.log = true;
+        else if (std::strcmp(a, "--test-walk") == 0) options_.testWalk = true;
     }
 }
 
@@ -166,6 +167,7 @@ void Application::update(float dt) {
     float fwd = 0.0f, right = 0.0f;
     bool sprint = false, jump = false;
     input_.getMovementInputs(fwd, right, sprint, jump);
+    if (options_.testWalk) fwd = 1.0f;
     game_.update(dt * simMult, fwd, right, sprint, jump, paused_);
 
     const MetroTrain& tr = game_.getFocusTrain();

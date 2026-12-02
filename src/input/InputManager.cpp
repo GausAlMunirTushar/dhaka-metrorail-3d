@@ -251,17 +251,30 @@ void InputManager::getMovementInputs(float& moveFwd, float& moveRight, bool& spr
 
     if (keys_['w'] || up_) moveFwd += 1.0f;
     if (keys_['s'] || down_) moveFwd -= 1.0f;
-    if (keys_['d'] || right_) moveRight += 1.0f;
-    if (keys_['a'] || left_) moveRight -= 1.0f;
+    if (keys_['d']) moveRight += 1.0f;
+    if (keys_['a']) moveRight -= 1.0f;
     sprint = shiftHeld_;
     jumpPressed = jumpQueued_;
     jumpQueued_ = false;
 }
 
 void InputManager::updateDroneFlight(float dt) {
-    if (!app_ || app_->getCamera().getMode() != CameraMode::DRONE_FREE) return;
+    if (!app_) return;
     const HUD& hud = app_->getHUD();
-    if (hud.isRouteMapOpen() || hud.isPauseMenuOpen()) return;
+    if (hud.isRouteMapOpen() || hud.isPauseMenuOpen() || app_->getGame().isTvmMenuOpen()) return;
+
+    // Smooth keyboard yaw turning for laptops (Left/Right arrows or Q in passenger mode!)
+    if (app_->getCamera().isPlayerControlledCamera()) {
+        float turn = 0.0f;
+        if (left_) turn -= 1.0f;
+        if (right_) turn += 1.0f;
+        if (turn != 0.0f) {
+            app_->getGame().getPlayer().lookDelta(turn * 360.0f * dt, 0.0f);
+        }
+        return;
+    }
+
+    if (app_->getCamera().getMode() != CameraMode::DRONE_FREE) return;
 
     float fwd = 0.0f, right = 0.0f, up = 0.0f, yaw = 0.0f;
     if (keys_['w'] || up_) fwd += 1.0f;

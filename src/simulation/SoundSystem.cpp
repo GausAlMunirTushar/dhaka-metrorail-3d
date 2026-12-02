@@ -5,12 +5,14 @@
 #include <cmath>
 #include <condition_variable>
 #include <cstdint>
+#include <cstdio>
 #include <mutex>
 #include <string>
 #include <thread>
 
 #include "core/Config.h"
 #include "render/Camera.h"
+#include "simulation/WavLoader.h"
 #include "utils/MathUtils.h"
 
 #ifdef _WIN32
@@ -52,6 +54,12 @@ struct AudioState {
     float windGain = 0.0f;
 };
 
+struct PaRequest {
+    std::string key;       // e.g. "next_south_12", "arrive_12", "doors_closing"
+    std::string fallback;  // Female SAPI5 XML fallback if .mp3/.wav file not present
+    bool stopOnly = false;
+};
+
 class Rng {
 public:
     float next() {
@@ -63,6 +71,26 @@ public:
 private:
     uint32_t s_ = 0x2468ACE1u;
 };
+
+float sampleLoopClip(const AudioClip& clip, double& cursor, double step) {
+    if (!clip.loaded()) return 0.0f;
+    const size_t n = clip.samples.size();
+    const size_t i0 = static_cast<size_t>(cursor) % n;
+    const size_t i1 = (i0 + 1) % n;
+    const float frac = static_cast<float>(cursor - std::floor(cursor));
+    cursor += step;
+    if (cursor >= static_cast<double>(n)) cursor -= static_cast<double>(n);
+    return clip.samples[i0] + (clip.samples[i1] - clip.samples[i0]) * frac;
+}
+
+float sampleOneShot(const AudioClip& clip, int& pos) {
+    if (!clip.loaded() || pos < 0) return 0.0f;
+    if (static_cast<size_t>(pos) >= clip.samples.size()) {
+        pos = -1;
+        return 0.0f;
+    }
+    return clip.samples[static_cast<size_t>(pos++)];
+}
 } // namespace
 
 struct SoundSystem::Impl {
@@ -70,7 +98,20 @@ struct SoundSystem::Impl {
     AudioState state;
     uint32_t trgAfcOk = 0, trgAfcErr = 0, trgTvm = 0, trgDoor = 0, trgArrival = 0;
 
-    // Audio thread DSP state
+    // Real loaded WAV clips (optional — falls back seamlessly to procedural synthesis if absent)
+    AudioClip wavMotorLoop;
+    AudioClip wavStreetLoop;
+    AudioClip wavAfcOk;
+    AudioClip wavAfcErr;
+    AudioClip wavTvmClick;
+    AudioClip wavDoorChime;
+    AudioClip wavArrivalChime;
+
+    // Audio thread playback cursors & fallback DSP state
+    double motorCursor = 0.0;
+    double streetCursor = 0.0;
+    int posAfcOk = -1, posAfcErr = -1, posTvm = -1, posDoor = -1, posArrival = -1;
+
     Rng rng;
     float smoothMaster = 0.0f;
     Stereo smoothTrain{};
@@ -83,13 +124,15 @@ struct SoundSystem::Impl {
     std::atomic<bool> running{false};
     std::thread thread;
 
-    // Dedicated non-blocking Windows SAPI5 spoken PA announcement worker thread
-    std::mutex ttsMutex;
-    std::condition_variable ttsCv;
-    std::string pendingAnnouncement;
-    std::atomic<bool> ttsRunning{false};
-    std::atomic<int> ttsVolume{85};
-    std::thread ttsThread;
+    // Dedicated non-blocking PA Announcement worker (Real .mp3/.wav via Windows MCI + Female SAPI5 fallback)
+    std::mutex paMutex;
+    std::condition_variable paCv;
+    PaRequest pendingPa;
+    bool hasPendingPa = false;
+    std::atomic<bool> paRunning{false};
+    std::atomic<int> paVolume{85};
+    bool prevSilent = false;
+    std::thread paThread;
 
 #ifdef _WIN32
     HWAVEOUT hWaveOut = nullptr;
@@ -106,15 +149,15 @@ struct SoundSystem::Impl {
             st = state;
             ok = trgAfcOk; err = trgAfcErr; tvm = trgTvm; dr = trgDoor; arr = trgArrival;
         }
-        if (ok != seenOk) { seenOk = ok; afcOkTime = 0.0f; }
-        if (err != seenErr) { seenErr = err; afcErrTime = 0.0f; }
-        if (tvm != seenTvm) { seenTvm = tvm; tvmTime = 0.0f; }
-        if (dr != seenDoor) { seenDoor = dr; doorTime = 0.0f; }
-        if (arr != seenArr) { seenArr = arr; arrivalTime = 0.0f; }
+        if (ok != seenOk)   { seenOk = ok;   if (wavAfcOk.loaded()) posAfcOk = 0; else afcOkTime = 0.0f; }
+        if (err != seenErr) { seenErr = err; if (wavAfcErr.loaded()) posAfcErr = 0; else afcErrTime = 0.0f; }
+        if (tvm != seenTvm) { seenTvm = tvm; if (wavTvmClick.loaded()) posTvm = 0; else tvmTime = 0.0f; }
+        if (dr != seenDoor) { seenDoor = dr; if (wavDoorChime.loaded()) posDoor = 0; else doorTime = 0.0f; }
+        if (arr != seenArr) { seenArr = arr; if (wavArrivalChime.loaded()) posArrival = 0; else arrivalTime = 0.0f; }
 
         const float speedNorm = MathUtils::clamp(st.trainSpeed / Config::TRAIN_CRUISE_SPEED, 0.0f, 1.2f);
-        // Authentic modern Metro VVVF inverter frequency ramp (rises musically as metro accelerates!)
         const float vvvfFreq = 190.0f + speedNorm * 580.0f + (st.trainBraking ? -40.0f : 35.0f);
+        const double motorPitch = 0.65 + 0.72 * static_cast<double>(speedNorm);
 
         for (int i = 0; i < frames; ++i) {
             smoothMaster += (st.master - smoothMaster) * 0.0025f;
@@ -130,36 +173,48 @@ struct SoundSystem::Impl {
             float l = 0.0f, r = 0.0f;
             const float w = rng.next();
 
-            // 1. Modern Electric VVVF Metro Traction Motor + Smooth Welded-Rail Viaduct Glide
+            // 1. Metro Traction Motor (Real WAV loop pitch-shifted by speed OR procedural VVVF synthesis)
             if ((smoothTrain.l + smoothTrain.r) > 0.001f && st.trainSpeed > 0.15f) {
-                vvvfPhase1 += TWO_PI * vvvfFreq * INV_SR;
-                if (vvvfPhase1 >= TWO_PI) vvvfPhase1 -= TWO_PI;
-                vvvfPhase2 += TWO_PI * (vvvfFreq * 1.502f) * INV_SR; // fifth harmonic electric hum
-                if (vvvfPhase2 >= TWO_PI) vvvfPhase2 -= TWO_PI;
+                float sig = 0.0f;
+                if (wavMotorLoop.loaded()) {
+                    sig = sampleLoopClip(wavMotorLoop, motorCursor, motorPitch) *
+                          MathUtils::clamp(st.trainSpeed / 4.0f, 0.2f, 1.0f) * 0.65f;
+                } else {
+                    vvvfPhase1 += TWO_PI * vvvfFreq * INV_SR;
+                    if (vvvfPhase1 >= TWO_PI) vvvfPhase1 -= TWO_PI;
+                    vvvfPhase2 += TWO_PI * (vvvfFreq * 1.502f) * INV_SR;
+                    if (vvvfPhase2 >= TWO_PI) vvvfPhase2 -= TWO_PI;
 
-                // Inverter whine strongest during acceleration & regenerative braking (0.5..18 m/s)
-                const float invEnv = MathUtils::clamp(st.trainSpeed / 3.0f, 0.0f, 1.0f) *
-                                     (st.trainBraking ? 0.95f : (0.55f + 0.45f * (1.0f - speedNorm * 0.45f)));
-                const float motor = (std::sin(vvvfPhase1) * 0.55f + std::sin(vvvfPhase2) * 0.25f) * 0.12f * invEnv;
+                    const float invEnv = MathUtils::clamp(st.trainSpeed / 3.0f, 0.0f, 1.0f) *
+                                         (st.trainBraking ? 0.95f : (0.55f + 0.45f * (1.0f - speedNorm * 0.45f)));
+                    const float motor = (std::sin(vvvfPhase1) * 0.55f + std::sin(vvvfPhase2) * 0.25f) * 0.12f * invEnv;
 
-                rollLp += (w - rollLp) * (0.055f + 0.05f * speedNorm);
-                rollHp += (rollLp - rollHp) * 0.01f;
-                const float glide = (rollLp - rollHp) * 0.36f * speedNorm;
-
-                const float sig = motor + glide;
+                    rollLp += (w - rollLp) * (0.055f + 0.05f * speedNorm);
+                    rollHp += (rollLp - rollHp) * 0.01f;
+                    const float glide = (rollLp - rollHp) * 0.36f * speedNorm;
+                    sig = motor + glide;
+                }
                 l += sig * smoothTrain.l;
                 r += sig * smoothTrain.r;
             }
 
-            // 2. Dhaka Street Hum & High-Altitude Drone Wind
+            // 2. Dhaka Street Traffic Ambience (Real WAV loop OR soft urban rumble + drone wind)
             cityLp += (w - cityLp) * 0.035f;
             windLp += (cityLp - windLp) * 0.025f;
-            const float amb = cityLp * st.cityStreetGain + windLp * st.windGain;
+            float amb = windLp * st.windGain;
+            if (wavStreetLoop.loaded()) {
+                amb += sampleLoopClip(wavStreetLoop, streetCursor, 1.0) * (st.cityStreetGain * 7.5f);
+            } else {
+                amb += cityLp * st.cityStreetGain;
+            }
             l += amb;
             r += amb;
 
-            // 3. AFC Rapid Pass Accept Beep (crisp double-high beep)
-            if (afcOkTime >= 0.0f) {
+            // 3. One-Shot SFX (Real WAV files if present, otherwise procedural fallback)
+            if (posAfcOk >= 0) {
+                const float s = sampleOneShot(wavAfcOk, posAfcOk) * 0.65f;
+                l += s; r += s;
+            } else if (afcOkTime >= 0.0f) {
                 const float t = afcOkTime;
                 afcOkTime += INV_SR;
                 const float env = (t < 0.09f || (t > 0.12f && t < 0.22f)) ? 1.0f : 0.0f;
@@ -168,18 +223,21 @@ struct SoundSystem::Impl {
                 if (afcOkTime > 0.25f) afcOkTime = -1.0f;
             }
 
-            // 4. AFC Error Buzz
-            if (afcErrTime >= 0.0f) {
+            if (posAfcErr >= 0) {
+                const float s = sampleOneShot(wavAfcErr, posAfcErr) * 0.65f;
+                l += s; r += s;
+            } else if (afcErrTime >= 0.0f) {
                 const float t = afcErrTime;
                 afcErrTime += INV_SR;
-                const float env = std::exp(-5.0f * t);
-                const float buzz = std::tanh(std::sin(TWO_PI * 240.0f * t) * 2.2f) * 0.22f * env;
+                const float buzz = std::tanh(std::sin(TWO_PI * 240.0f * t) * 2.2f) * 0.22f * std::exp(-5.0f * t);
                 l += buzz; r += buzz;
                 if (afcErrTime > 0.35f) afcErrTime = -1.0f;
             }
 
-            // 5. TVM Button Click
-            if (tvmTime >= 0.0f) {
+            if (posTvm >= 0) {
+                const float s = sampleOneShot(wavTvmClick, posTvm) * 0.55f;
+                l += s; r += s;
+            } else if (tvmTime >= 0.0f) {
                 const float t = tvmTime;
                 tvmTime += INV_SR;
                 const float click = std::sin(TWO_PI * 1120.0f * t) * std::exp(-35.0f * t) * 0.18f;
@@ -187,8 +245,10 @@ struct SoundSystem::Impl {
                 if (tvmTime > 0.09f) tvmTime = -1.0f;
             }
 
-            // 6. Metro Door-Closing Warning Chime (3 rhythmic beeps)
-            if (doorTime >= 0.0f) {
+            if (posDoor >= 0) {
+                const float s = sampleOneShot(wavDoorChime, posDoor) * 0.65f;
+                l += s; r += s;
+            } else if (doorTime >= 0.0f) {
                 const float t = doorTime;
                 doorTime += INV_SR;
                 const float cyc = std::fmod(t, 0.34f);
@@ -199,8 +259,10 @@ struct SoundSystem::Impl {
                 if (doorTime > 1.05f) doorTime = -1.0f;
             }
 
-            // 7. Station Arrival 3-Note Jingle (E5 - G#5 - B5)
-            if (arrivalTime >= 0.0f) {
+            if (posArrival >= 0) {
+                const float s = sampleOneShot(wavArrivalChime, posArrival) * 0.65f;
+                l += s; r += s;
+            } else if (arrivalTime >= 0.0f) {
                 const float t = arrivalTime;
                 arrivalTime += INV_SR;
                 static constexpr float NOTES[3] = {659.25f, 830.61f, 987.77f};
@@ -225,61 +287,99 @@ struct SoundSystem::Impl {
     }
 
 #ifdef _WIN32
-    void ttsLoop() {
-        if (FAILED(CoInitializeEx(nullptr, COINIT_APARTMENTTHREADED))) return;
+    static std::wstring utf8ToWide(const std::string& s) {
+        if (s.empty()) return {};
+        const int n = MultiByteToWideChar(CP_UTF8, 0, s.c_str(), -1, nullptr, 0);
+        if (n <= 1) return {};
+        std::wstring out(static_cast<size_t>(n - 1), L'\0');
+        MultiByteToWideChar(CP_UTF8, 0, s.c_str(), -1, &out[0], n - 1);
+        return out;
+    }
+
+    static std::string findRealPaFile(const std::string& key) {
+        if (key.empty()) return {};
+        const std::string exts[2] = {".mp3", ".wav"};
+        for (const auto& ext : exts) {
+            const std::string p = WavLoader::resolveAssetPath("assets/audio/announcements/" + key + ext);
+            if (!p.empty()) return p;
+        }
+        return {};
+    }
+
+    void paLoop() {
+        const bool comOk = SUCCEEDED(CoInitializeEx(nullptr, COINIT_APARTMENTTHREADED));
         ISpVoice* voice = nullptr;
-        const HRESULT hr = CoCreateInstance(CLSID_SpVoice, nullptr, CLSCTX_ALL, IID_ISpVoice,
-                                            reinterpret_cast<void**>(&voice));
-        if (FAILED(hr) || !voice) {
-            CoUninitialize();
-            return;
-        }
-
-        // Explicitly select a Windows Female voice (e.g. Microsoft Zira Desktop) just like real Dhaka Metro PA!
-        ISpObjectTokenCategory* cat = nullptr;
-        if (SUCCEEDED(CoCreateInstance(CLSID_SpObjectTokenCategory, nullptr, CLSCTX_ALL,
-                                       IID_ISpObjectTokenCategory, reinterpret_cast<void**>(&cat))) && cat) {
-            if (SUCCEEDED(cat->SetId(SPCAT_VOICES, FALSE))) {
-                IEnumSpObjectTokens* en = nullptr;
-                if (SUCCEEDED(cat->EnumTokens(L"Gender=Female", nullptr, &en)) && en) {
-                    ISpObjectToken* tok = nullptr;
-                    ULONG fetched = 0;
-                    if (SUCCEEDED(en->Next(1, &tok, &fetched)) && fetched == 1 && tok) {
-                        voice->SetVoice(tok);
-                        tok->Release();
+        if (comOk) {
+            if (SUCCEEDED(CoCreateInstance(CLSID_SpVoice, nullptr, CLSCTX_ALL, IID_ISpVoice,
+                                           reinterpret_cast<void**>(&voice))) && voice) {
+                ISpObjectTokenCategory* cat = nullptr;
+                if (SUCCEEDED(CoCreateInstance(CLSID_SpObjectTokenCategory, nullptr, CLSCTX_ALL,
+                                               IID_ISpObjectTokenCategory, reinterpret_cast<void**>(&cat))) && cat) {
+                    if (SUCCEEDED(cat->SetId(SPCAT_VOICES, FALSE))) {
+                        IEnumSpObjectTokens* en = nullptr;
+                        if (SUCCEEDED(cat->EnumTokens(L"Gender=Female", nullptr, &en)) && en) {
+                            ISpObjectToken* tok = nullptr;
+                            ULONG fetched = 0;
+                            if (SUCCEEDED(en->Next(1, &tok, &fetched)) && fetched == 1 && tok) {
+                                voice->SetVoice(tok);
+                                tok->Release();
+                            }
+                            en->Release();
+                        }
                     }
-                    en->Release();
+                    cat->Release();
                 }
+                voice->SetRate(-1);
             }
-            cat->Release();
         }
-        voice->SetRate(-1); // calm, clear female Dhaka Metro Rail PA cadence
 
-        while (ttsRunning.load(std::memory_order_relaxed)) {
-            std::string phrase;
+        while (paRunning.load(std::memory_order_relaxed)) {
+            PaRequest req;
             {
-                std::unique_lock<std::mutex> lock(ttsMutex);
-                ttsCv.wait(lock, [this]() {
-                    return !ttsRunning.load(std::memory_order_relaxed) || !pendingAnnouncement.empty();
+                std::unique_lock<std::mutex> lock(paMutex);
+                paCv.wait(lock, [this]() {
+                    return !paRunning.load(std::memory_order_relaxed) || hasPendingPa;
                 });
-                if (!ttsRunning.load(std::memory_order_relaxed)) break;
-                phrase = std::move(pendingAnnouncement);
-                pendingAnnouncement.clear();
+                if (!paRunning.load(std::memory_order_relaxed)) break;
+                req = std::move(pendingPa);
+                hasPendingPa = false;
             }
-            if (!phrase.empty()) {
-                const int wlen = MultiByteToWideChar(CP_UTF8, 0, phrase.c_str(), -1, nullptr, 0);
-                if (wlen > 0) {
-                    std::wstring wtext(static_cast<size_t>(wlen), L'\0');
-                    MultiByteToWideChar(CP_UTF8, 0, phrase.c_str(), -1, &wtext[0], wlen);
-                    voice->SetVolume(static_cast<USHORT>(MathUtils::clamp(ttsVolume.load(), 0, 100)));
-                    voice->Speak(wtext.c_str(), SPF_ASYNC | SPF_PURGEBEFORESPEAK | SPF_IS_XML, nullptr);
+
+            // Always interrupt any currently playing PA track or voice
+            mciSendStringW(L"close dm_pa", nullptr, 0, nullptr);
+            if (voice) voice->Speak(L"", SPF_PURGEBEFORESPEAK, nullptr);
+            if (req.stopOnly) continue;
+
+            // 1. Prefer REAL .mp3 / .wav Dhaka Metro Rail announcement file if present!
+            const std::string realFile = findRealPaFile(req.key);
+            if (!realFile.empty()) {
+                const std::wstring wPath = utf8ToWide(realFile);
+                const std::wstring openCmd = L"open \"" + wPath + L"\" type mpegvideo alias dm_pa";
+                if (mciSendStringW(openCmd.c_str(), nullptr, 0, nullptr) == 0) {
+                    const int mciVol = MathUtils::clamp(paVolume.load() * 10, 0, 1000);
+                    const std::wstring volCmd = L"setaudio dm_pa volume to " + std::to_wstring(mciVol);
+                    mciSendStringW(volCmd.c_str(), nullptr, 0, nullptr);
+                    mciSendStringW(L"play dm_pa", nullptr, 0, nullptr);
+                    continue;
+                }
+            }
+
+            // 2. Graceful fallback to Female SAPI5 bilingual Bangla + English speech
+            if (voice && !req.fallback.empty()) {
+                const std::wstring wText = utf8ToWide(req.fallback);
+                if (!wText.empty()) {
+                    voice->SetVolume(static_cast<USHORT>(MathUtils::clamp(paVolume.load(), 0, 100)));
+                    voice->Speak(wText.c_str(), SPF_ASYNC | SPF_PURGEBEFORESPEAK | SPF_IS_XML, nullptr);
                 }
             }
         }
 
-        voice->Speak(L"", SPF_PURGEBEFORESPEAK, nullptr);
-        voice->Release();
-        CoUninitialize();
+        mciSendStringW(L"close dm_pa", nullptr, 0, nullptr);
+        if (voice) {
+            voice->Speak(L"", SPF_PURGEBEFORESPEAK, nullptr);
+            voice->Release();
+        }
+        if (comOk) CoUninitialize();
     }
 
     void loop() {
@@ -302,6 +402,24 @@ SoundSystem::~SoundSystem() { shutdown(); }
 
 void SoundSystem::initialize(bool startMuted) {
     muted_ = startMuted;
+
+    // Load any real .wav sound effects & ambience dropped into assets/audio/
+    int loadedCount = 0;
+    if (WavLoader::loadWav("assets/audio/sfx/metro_motor_loop.wav", SR, impl_->wavMotorLoop)) ++loadedCount;
+    if (WavLoader::loadWav("assets/audio/ambience/dhaka_street_loop.wav", SR, impl_->wavStreetLoop)) ++loadedCount;
+    if (WavLoader::loadWav("assets/audio/sfx/afc_ok.wav", SR, impl_->wavAfcOk)) ++loadedCount;
+    if (WavLoader::loadWav("assets/audio/sfx/afc_error.wav", SR, impl_->wavAfcErr)) ++loadedCount;
+    if (WavLoader::loadWav("assets/audio/sfx/tvm_click.wav", SR, impl_->wavTvmClick)) ++loadedCount;
+    if (WavLoader::loadWav("assets/audio/sfx/door_chime.wav", SR, impl_->wavDoorChime)) ++loadedCount;
+    if (WavLoader::loadWav("assets/audio/sfx/arrival_chime.wav", SR, impl_->wavArrivalChime)) ++loadedCount;
+    const bool hasAnyPa = !WavLoader::resolveAssetPath("assets/audio/announcements/doors_closing.mp3").empty() ||
+                          !WavLoader::resolveAssetPath("assets/audio/announcements/doors_closing.wav").empty() ||
+                          !WavLoader::resolveAssetPath("assets/audio/announcements/next_south_01.mp3").empty();
+    realAudioLoaded_ = (loadedCount > 0 || hasAnyPa);
+    std::printf("SoundSystem: loaded %d real WAV clip(s), PA files %s.\n",
+                loadedCount, hasAnyPa ? "DETECTED" : "using Female TTS fallback");
+    std::fflush(stdout);
+
 #ifdef _WIN32
     impl_->waveEvent = CreateEvent(nullptr, FALSE, FALSE, nullptr);
     if (!impl_->waveEvent) return;
@@ -330,8 +448,8 @@ void SoundSystem::initialize(bool startMuted) {
     }
     impl_->running.store(true, std::memory_order_release);
     impl_->thread = std::thread([this]() { impl_->loop(); });
-    impl_->ttsRunning.store(true, std::memory_order_release);
-    impl_->ttsThread = std::thread([this]() { impl_->ttsLoop(); });
+    impl_->paRunning.store(true, std::memory_order_release);
+    impl_->paThread = std::thread([this]() { impl_->paLoop(); });
     available_ = true;
 #endif
 }
@@ -339,9 +457,9 @@ void SoundSystem::initialize(bool startMuted) {
 void SoundSystem::shutdown() {
 #ifdef _WIN32
     if (!impl_) return;
-    if (impl_->ttsRunning.exchange(false, std::memory_order_acq_rel)) {
-        impl_->ttsCv.notify_all();
-        if (impl_->ttsThread.joinable()) impl_->ttsThread.join();
+    if (impl_->paRunning.exchange(false, std::memory_order_acq_rel)) {
+        impl_->paCv.notify_all();
+        if (impl_->paThread.joinable()) impl_->paThread.join();
     }
     if (impl_->running.exchange(false, std::memory_order_acq_rel)) {
         if (impl_->waveEvent) SetEvent(impl_->waveEvent);
@@ -379,9 +497,10 @@ void SoundSystem::update(const GameManager& game, const Camera& camera, const So
     const MetroTrain& tr = game.getFocusTrain();
     const Vec3 camPos = camera.getPosition();
     const Vec3 camRight = camera.getRight();
+    const bool silent = (muted_ || paused);
 
     AudioState next;
-    next.master = (muted_ || paused) ? 0.0f : masterVolume_;
+    next.master = silent ? 0.0f : masterVolume_;
     next.trainSpeed = tr.getSpeed();
     next.trainBraking = tr.isBraking();
     next.onTrain = game.getPlayer().isOnTrain();
@@ -391,20 +510,33 @@ void SoundSystem::update(const GameManager& game, const Camera& camera, const So
     next.cityStreetGain = 0.045f * streetProximity;
     next.windGain = 0.025f + 0.055f * MathUtils::clamp(camPos.y / 140.0f, 0.0f, 1.0f);
 
-    std::lock_guard<std::mutex> lock(impl_->mutex);
-    impl_->state = next;
-    if (events.afcBeepOk) ++impl_->trgAfcOk;
-    if (events.afcBeepError) ++impl_->trgAfcErr;
-    if (events.tvmClick) ++impl_->trgTvm;
-    if (events.doorChime) ++impl_->trgDoor;
-    if (events.stationArrivalChime) ++impl_->trgArrival;
+    {
+        std::lock_guard<std::mutex> lock(impl_->mutex);
+        impl_->state = next;
+        if (events.afcBeepOk) ++impl_->trgAfcOk;
+        if (events.afcBeepError) ++impl_->trgAfcErr;
+        if (events.tvmClick) ++impl_->trgTvm;
+        if (events.doorChime) ++impl_->trgDoor;
+        if (events.stationArrivalChime) ++impl_->trgArrival;
+    }
 
-    if (!events.announcementText.empty() && !muted_ && !paused) {
-        impl_->ttsVolume.store(static_cast<int>(masterVolume_ * 100.0f));
+    if (silent && !impl_->prevSilent) {
         {
-            std::lock_guard<std::mutex> tlock(impl_->ttsMutex);
-            impl_->pendingAnnouncement = events.announcementText;
+            std::lock_guard<std::mutex> plock(impl_->paMutex);
+            impl_->pendingPa = {"", "", true};
+            impl_->hasPendingPa = true;
         }
-        impl_->ttsCv.notify_one();
+        impl_->paCv.notify_one();
+    }
+    impl_->prevSilent = silent;
+
+    if ((!events.announcementKey.empty() || !events.announcementText.empty()) && !silent) {
+        impl_->paVolume.store(static_cast<int>(masterVolume_ * 100.0f));
+        {
+            std::lock_guard<std::mutex> plock(impl_->paMutex);
+            impl_->pendingPa = {events.announcementKey, events.announcementText, false};
+            impl_->hasPendingPa = true;
+        }
+        impl_->paCv.notify_one();
     }
 }

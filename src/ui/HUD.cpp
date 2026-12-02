@@ -142,7 +142,7 @@ void HUD::renderControlsBox(int width, int height, bool isDrone) const {
     static const char* passLines[] = {
         "CONTROLS",
         "W A S D     Walk (Shift = Run)",
-        "Mouse Drag  Look around",
+        "Mouse / <- -> Look / Turn camera",
         "E           Interact (TVM / AFC / Seat)",
         "F           Toggle 1st / 3rd Person",
         "1 / 2       1st / 3rd Person Avatar",

@@ -42,9 +42,22 @@ constexpr float PLATFORM_INNER_X = 3.85f;    // PSD line at +/- 3.85
 constexpr float PLATFORM_OUTER_X = 9.35f;
 constexpr float PLATFORM_HALF_LEN = 50.0f;   // 100 m long platforms (fits 6-car 90 m train)
 
-constexpr float CONCOURSE_HALF_X = 17.2f;
+constexpr float CONCOURSE_HALF_X = 16.0f;
 constexpr float CONCOURSE_HALF_Z = 27.0f;
 constexpr float AFC_LINE_Z_OFFSET = -2.0f;   // Unpaid: < -2, Paid: > -2
+
+// Single-source-of-truth escalator geometry (shared by StationBuilder, Station, Collision, Player)
+constexpr float STREET_ESC_X = 17.6f;        // Outer sidewalk bay (+/- 17.6), 100% clear of road lanes
+constexpr float STREET_ESC_HALF_W = 1.6f;
+constexpr float STREET_ESC_Z0 = -24.0f;      // Street bottom (Y = 0.0)
+constexpr float STREET_ESC_Z1 = -8.0f;       // Concourse side-landing (Y = 5.5)
+constexpr float CONCOURSE_LANDING_Z0 = -9.2f;
+constexpr float CONCOURSE_LANDING_Z1 = -3.2f;
+
+constexpr float PLAT_ESC_X = 7.1f;           // Paid concourse -> elevated platform (+/- 7.1)
+constexpr float PLAT_ESC_HALF_W = 1.6f;
+constexpr float PLAT_ESC_Z0 = 4.0f;          // Concourse bottom (Y = 5.5)
+constexpr float PLAT_ESC_Z1 = 20.0f;         // Platform landing (Y = 12.25)
 
 constexpr float ROAD_INNER_X = 4.6f;         // Dual carriageway beside central piers
 constexpr float ROAD_OUTER_X = 16.0f;

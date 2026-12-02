@@ -65,17 +65,19 @@ void TrainController::advanceTargetStation() {
         if (targetStation_ + 1 < opCount) {
             ++targetStation_;
         } else {
-            // Reached Motijheel terminal: loop cleanly to Uttara North southbound to maintain continuous flow
-            // (Northbound service runs continuously on the parallel East track!)
-            targetStation_ = 0;
-            train_->setCenterZ(route_->getStationZ(0) - 180.0f);
+            // Smooth terminal reversal at Motijheel -> return toward Uttara North (never teleports boarded players!)
+            dir_ = TravelDirection::NORTHBOUND;
+            train_->setDirection(dir_);
+            targetStation_ = std::max(0, opCount - 2);
         }
     } else {
         if (targetStation_ - 1 >= 0) {
             --targetStation_;
         } else {
-            targetStation_ = opCount - 1;
-            train_->setCenterZ(route_->getStationZ(opCount - 1) + 180.0f);
+            // Smooth terminal reversal at Uttara North -> return toward Motijheel
+            dir_ = TravelDirection::SOUTHBOUND;
+            train_->setDirection(dir_);
+            targetStation_ = std::min(opCount - 1, 1);
         }
     }
 }

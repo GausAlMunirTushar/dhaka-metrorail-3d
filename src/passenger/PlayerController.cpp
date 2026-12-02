@@ -184,10 +184,16 @@ void PlayerController::update(float dt, float moveFwd, float moveRight, bool spr
         if (!st.isInsideStationRange(pos.z)) continue;
         const float lz = pos.z - st.getZ();
         const float ax = std::fabs(pos.x);
-        const bool onStreetEsc = (ax >= 13.6f && ax <= 17.4f && lz >= -23.8f && lz <= -8.2f && pos.y < Config::CONCOURSE_Y - 0.1f);
-        const bool onPlatEsc   = (ax >= 5.4f && ax <= 8.8f && lz >= 4.2f && lz <= 19.8f && pos.y >= Config::CONCOURSE_Y - 0.5f && pos.y < Config::PLATFORM_Y - 0.1f);
+        const bool onStreetEsc = (ax >= Config::STREET_ESC_X - Config::STREET_ESC_HALF_W &&
+                                  ax <= Config::STREET_ESC_X + Config::STREET_ESC_HALF_W &&
+                                  lz >= Config::STREET_ESC_Z0 + 0.2f && lz <= Config::STREET_ESC_Z1 - 0.1f &&
+                                  pos.y < Config::CONCOURSE_Y - 0.1f);
+        const bool onPlatEsc   = (ax >= Config::PLAT_ESC_X - Config::PLAT_ESC_HALF_W &&
+                                  ax <= Config::PLAT_ESC_X + Config::PLAT_ESC_HALF_W &&
+                                  lz >= Config::PLAT_ESC_Z0 + 0.2f && lz <= Config::PLAT_ESC_Z1 - 0.1f &&
+                                  pos.y >= Config::CONCOURSE_Y - 0.5f && pos.y < Config::PLATFORM_Y - 0.1f);
         if ((onStreetEsc || onPlatEsc) && wish.z >= -0.05f) {
-            nextPos.z += 2.2f * dt; // real moving escalator carries Tushar, Afia & Bulbul up smoothly!
+            nextPos.z += 2.4f * dt; // real moving escalator carries Tushar, Afia & Bulbul up smoothly!
         }
         break;
     }

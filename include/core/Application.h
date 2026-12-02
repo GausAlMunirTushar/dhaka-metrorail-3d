@@ -17,6 +17,7 @@ struct LaunchOptions {
     bool mute = false;
     bool hideHud = false;
     bool log = false;
+    bool testWalk = false; // --test-walk: hold forward to verify smooth escalator climb
     float speed = 1.0f;
     float exitAfter = 0.0f;
     std::string screenshotPath;

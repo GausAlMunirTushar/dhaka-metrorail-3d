@@ -30,17 +30,30 @@ Vec3 CollisionSystem::resolveHorizontal(const Vec3& oldPos, const Vec3& newPos,
 
     // 2. Street <-> Concourse Escalator Ramp (0.8 <= Y < 5.0)
     if (oldPos.y < Config::CONCOURSE_Y - 0.5f) {
-        if (oldPos.x < 0.0f) p.x = MathUtils::clamp(p.x, -16.8f, -13.9f);
-        else                 p.x = MathUtils::clamp(p.x,  13.9f,  16.8f);
+        const float xMin = Config::STREET_ESC_X - Config::STREET_ESC_HALF_W + 0.25f;
+        const float xMax = Config::STREET_ESC_X + Config::STREET_ESC_HALF_W - 0.25f;
+        if (oldPos.x < 0.0f) p.x = MathUtils::clamp(p.x, -xMax, -xMin);
+        else                 p.x = MathUtils::clamp(p.x,  xMin,  xMax);
         return p;
     }
 
-    // 3. Concourse Level (5.0 <= Y < 7.5)
+    // 3. Concourse Level (5.0 <= Y < 7.5) including Side Escalator Landing Balcony!
     if (oldPos.y < Config::CONCOURSE_Y + 2.0f && nearSt) {
         const float lzOld = oldPos.z - nearSt->getZ();
         const float lzNew = p.z - nearSt->getZ();
+        const bool inSideLanding = (lzNew >= Config::CONCOURSE_LANDING_Z0 && lzNew <= Config::CONCOURSE_LANDING_Z1);
+        const bool steppingDownEsc = (lzNew >= Config::STREET_ESC_Z0 && lzNew <= Config::STREET_ESC_Z1 + 0.5f &&
+                                      std::fabs(oldPos.x) >= Config::STREET_ESC_X - Config::STREET_ESC_HALF_W);
 
-        p.x = MathUtils::clamp(p.x, -Config::CONCOURSE_HALF_X + 0.55f, Config::CONCOURSE_HALF_X - 0.55f);
+        if (steppingDownEsc) {
+            const float xMin = Config::STREET_ESC_X - Config::STREET_ESC_HALF_W + 0.25f;
+            const float xMax = Config::STREET_ESC_X + Config::STREET_ESC_HALF_W - 0.25f;
+            if (oldPos.x < 0.0f) p.x = MathUtils::clamp(p.x, -xMax, -xMin);
+            else                 p.x = MathUtils::clamp(p.x,  xMin,  xMax);
+            return p;
+        }
+        const float maxX = inSideLanding ? (Config::STREET_ESC_X + 1.45f) : (Config::CONCOURSE_HALF_X - 0.55f);
+        p.x = MathUtils::clamp(p.x, -maxX, maxX);
         p.z = MathUtils::clamp(p.z, nearSt->getZ() - Config::CONCOURSE_HALF_Z + 0.55f,
                                nearSt->getZ() + Config::CONCOURSE_HALF_Z - 0.55f);
 
@@ -66,8 +79,10 @@ Vec3 CollisionSystem::resolveHorizontal(const Vec3& oldPos, const Vec3& newPos,
 
     // 4. Concourse <-> Platform Escalator Ramp (7.5 <= Y < 11.6)
     if (oldPos.y < Config::PLATFORM_Y - 0.6f) {
-        if (oldPos.x < 0.0f) p.x = MathUtils::clamp(p.x, -8.5f, -5.6f);
-        else                 p.x = MathUtils::clamp(p.x,  5.6f,  8.5f);
+        const float xMin = Config::PLAT_ESC_X - Config::PLAT_ESC_HALF_W + 0.25f;
+        const float xMax = Config::PLAT_ESC_X + Config::PLAT_ESC_HALF_W - 0.25f;
+        if (oldPos.x < 0.0f) p.x = MathUtils::clamp(p.x, -xMax, -xMin);
+        else                 p.x = MathUtils::clamp(p.x,  xMin,  xMax);
         return p;
     }
 

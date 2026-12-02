@@ -13,7 +13,7 @@ class Station {
 public:
     void initialize(int index, const StationData& data);
     void update(float dt, float southboundDoorOpen, float northboundDoorOpen);
-    void render(const StationBuilder& builder, bool detailed, float nightFactor,
+    void render(const StationBuilder& builder, bool detailed, bool showInnerSigns, float nightFactor,
                 const std::string& southTrainEta, const std::string& northTrainEta) const;
 
     int getIndex() const { return index_; }

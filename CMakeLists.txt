@@ -63,3 +63,9 @@ endif()
 add_custom_command(TARGET DhakaMetroSim POST_BUILD
     COMMAND ${CMAKE_COMMAND} -E copy_directory
             "${CMAKE_CURRENT_SOURCE_DIR}/data" "$<TARGET_FILE_DIR:DhakaMetroSim>/data")
+
+if(EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/assets/audio")
+    add_custom_command(TARGET DhakaMetroSim POST_BUILD
+        COMMAND ${CMAKE_COMMAND} -E copy_directory
+                "${CMAKE_CURRENT_SOURCE_DIR}/assets/audio" "$<TARGET_FILE_DIR:DhakaMetroSim>/assets/audio")
+endif()

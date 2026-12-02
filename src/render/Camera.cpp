@@ -106,9 +106,13 @@ void Camera::update(float dt, const Vec3& playerPos, float playerYaw, float play
             pitch_ = clamp(playerPitch, -45.0f, 30.0f);
             const float yr = toRadians(yaw_), pr = toRadians(pitch_);
             const Vec3 look(std::sin(yr) * std::cos(pr), std::sin(pr), std::cos(yr) * std::cos(pr));
-            const float dist = playerOnTrain ? 2.4f : 4.6f;
-            const float lift = playerOnTrain ? 1.85f : 2.55f;
-            const Vec3 desiredPos = playerPos + Vec3(0.0f, lift, 0.0f) - look * dist;
+            const float dist = playerOnTrain ? 2.4f : 4.4f;
+            const float lift = playerOnTrain ? 1.85f : 2.35f;
+            Vec3 desiredPos = playerPos + Vec3(0.0f, lift, 0.0f) - look * dist;
+            // Ceiling-safe clamp inside the station concourse so camera never clips into viaduct deck overhead
+            if (playerPos.y >= Config::CONCOURSE_Y - 0.8f && playerPos.y <= Config::CONCOURSE_Y + 2.2f) {
+                desiredPos.y = std::min(desiredPos.y, Config::VIADUCT_DECK_Y - 2.15f);
+            }
             const Vec3 desiredTarget = playerPos + Vec3(0.0f, 1.55f, 0.0f) + look * 4.5f;
             if (!initialized_) {
                 pos_ = desiredPos;

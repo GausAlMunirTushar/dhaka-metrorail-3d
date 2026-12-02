@@ -128,8 +128,31 @@ void CityWorld::shutdown() {
 }
 
 void CityWorld::update(float dt) {
-    for (auto& v : vehicles_) {
-        v.z += v.speed * dt;
+    // Per-lane car-following spacing so fast cars/bikes never phase through slower buses or rickshaws!
+    const size_t n = vehicles_.size();
+    for (size_t i = 0; i < n; ++i) {
+        RoadVehicle& v = vehicles_[i];
+        const float dir = v.speed >= 0.0f ? 1.0f : -1.0f;
+        const float myHalfLen = (v.kind == RoadVehicleKind::BRTC_DOUBLE_DECKER || v.kind == RoadVehicleKind::DHAKA_BUS) ? 5.2f : 2.4f;
+        float effSpeed = v.speed;
+
+        // Check nearest vehicle ahead in the same lane (vehicles are evenly striped across 6 lanes: i % 6)
+        const size_t lane = i % 6;
+        for (size_t j = lane; j < n; j += 6) {
+            if (j == i) continue;
+            const float dz = (vehicles_[j].z - v.z) * dir;
+            if (dz > 0.0f && dz < 16.0f) {
+                const float otherHalfLen = (vehicles_[j].kind == RoadVehicleKind::BRTC_DOUBLE_DECKER ||
+                                            vehicles_[j].kind == RoadVehicleKind::DHAKA_BUS) ? 5.2f : 2.4f;
+                const float safeGap = myHalfLen + otherHalfLen + 3.2f;
+                if (dz < safeGap) {
+                    const float slowMag = std::min(std::fabs(effSpeed), std::fabs(vehicles_[j].speed) * 0.85f);
+                    effSpeed = dir * (dz < myHalfLen + otherHalfLen + 1.0f ? 0.0f : slowMag);
+                }
+            }
+        }
+
+        v.z += effSpeed * dt;
         if (v.z > Config::CORRIDOR_END_Z) v.z = Config::CORRIDOR_START_Z;
         if (v.z < Config::CORRIDOR_START_Z) v.z = Config::CORRIDOR_END_Z;
     }

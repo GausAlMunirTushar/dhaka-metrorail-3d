@@ -72,7 +72,8 @@ struct SoundEvents {
     bool tvmClick = false;
     bool doorChime = false;
     bool stationArrivalChime = false;
-    std::string announcementText;
+    std::string announcementKey;   // maps to assets/audio/announcements/<key>.mp3 or .wav
+    std::string announcementText;  // Female SAPI5 fallback if audio file is absent
 };
 
 // Orchestrates the entire Dhaka MRT Line-6 world, 16 stations, 2 six-car trains,

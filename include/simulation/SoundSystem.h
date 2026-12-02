@@ -6,9 +6,11 @@
 
 class Camera;
 
-// Real-time procedural 3D stereo audio for Dhaka Metro Rail (Windows winmm, zero external files).
-// Synthesizes modern Kawasaki/Mitsubishi VVVF electric traction motor whine, smooth viaduct glide,
-// door-closing chimes, station arrival jingles, Rapid Pass AFC beeps, and Dhaka city ambience.
+// File-First Hybrid 3D Stereo Audio System for Dhaka Metro Rail (Windows, zero extra DLLs):
+// 1. Loads real .wav files from assets/audio/sfx/ and assets/audio/ambience/ and mixes them
+//    in real time with 3D stereo panning & speed-based pitch shifting (falls back to synthesis).
+// 2. Plays real .mp3 / .wav PA announcements from assets/audio/announcements/ via Windows MCI
+//    (falls back to Windows Female SAPI5 bilingual Bangla + English voice if file is absent).
 class SoundSystem {
 public:
     SoundSystem();
@@ -27,11 +29,13 @@ public:
     bool isMuted() const { return muted_; }
     float getMasterVolume() const { return masterVolume_; }
     bool isAvailable() const { return available_; }
+    bool hasRealAudioFiles() const { return realAudioLoaded_; }
 
 private:
     struct Impl;
     std::unique_ptr<Impl> impl_;
     bool available_ = false;
+    bool realAudioLoaded_ = false;
     bool muted_ = false;
-    float masterVolume_ = 0.78f;
+    float masterVolume_ = 0.82f;
 };

@@ -15,13 +15,13 @@ public:
     void initialize();
     void shutdown();
 
-    void renderStation(const Station& station, bool detailed, float nightFactor,
+    void renderStation(const Station& station, bool detailed, bool showInnerSigns, float nightFactor,
                        const std::string& southEta, const std::string& northEta) const;
 
 private:
     void buildExteriorList();
     void buildInteriorList();
-    void renderDynamicElements(const Station& station, float nightFactor,
+    void renderDynamicElements(const Station& station, bool showInnerSigns, float nightFactor,
                                const std::string& southEta, const std::string& northEta) const;
     void renderEscalatorSteps(float xCenter, float z0, float y0, float z1, float y1,
                               float width, float phase) const;
